@@ -75,11 +75,17 @@ function createFallbackSuggestions(expenses) {
 
 export async function getSmartSuggestions(expenses) {
   try {
+    const headers = {
+      "Content-Type": "application/json",
+    };
+
+    if (env.pythonServiceApiKey) {
+      headers["Authorization"] = `Bearer ${env.pythonServiceApiKey}`;
+    }
+
     const response = await fetch(`${env.pythonServiceUrl}/suggestions`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
+      headers,
       body: JSON.stringify({ expenses }),
     });
 
