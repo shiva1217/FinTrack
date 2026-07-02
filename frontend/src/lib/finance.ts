@@ -22,9 +22,34 @@ export type Budget = {
   alertLevel?: "safe" | "warning" | "danger";
 };
 
+export type Income = {
+  id: string;
+  amount: number;
+  source: string;
+  date: string;
+  notes: string;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+export type RecurringExpense = {
+  id: string;
+  amount: number;
+  category: string;
+  paymentMethod: string;
+  notes: string;
+  frequency: "weekly" | "biweekly" | "monthly" | "yearly";
+  nextDate: string;
+  active: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
 export type DashboardSummary = {
   currentMonth: string;
   totalSpent: number;
+  totalIncome: number;
+  savingsRate: number;
   topCategory: { name: string; amount: number } | null;
   topPaymentMethods: Array<{ name: string; amount: number }>;
   categoryBreakdown: Array<{ name: string; amount: number }>;
@@ -182,4 +207,110 @@ export async function deleteBudget(category: string, month: string) {
 
 export async function fetchAdminOverview(month: string) {
   return authenticatedRequest<AdminOverview>(`/admin/overview?month=${month}`);
+}
+
+// Income API
+
+export async function fetchIncomes(month?: string) {
+  const query = month ? `?month=${month}` : "";
+  return authenticatedRequest<{ incomes: Income[] }>(`/incomes${query}`);
+}
+
+export async function createIncome(payload: {
+  amount: number;
+  source: string;
+  date: string;
+  notes: string;
+}) {
+  return authenticatedRequest<{ message: string; income: Income }>("/incomes", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateIncome(
+  id: string,
+  payload: {
+    amount: number;
+    source: string;
+    date: string;
+    notes: string;
+  },
+) {
+  return authenticatedRequest<{ message: string; income: Income }>(
+    `/incomes/${id}`,
+    {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function deleteIncome(id: string) {
+  return authenticatedRequest<{ message: string }>(`/incomes/${id}`, {
+    method: "DELETE",
+  });
+}
+
+// Recurring Expenses API
+
+export async function fetchRecurringExpenses(activeOnly?: boolean) {
+  const query = activeOnly ? "?active=true" : "";
+  return authenticatedRequest<{ recurringExpenses: RecurringExpense[] }>(`/recurring${query}`);
+}
+
+export async function createRecurringExpense(payload: {
+  amount: number;
+  category: string;
+  paymentMethod: string;
+  frequency: string;
+  nextDate: string;
+  notes: string;
+}) {
+  return authenticatedRequest<{ message: string; recurringExpense: RecurringExpense }>("/recurring", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function toggleRecurringExpense(id: string) {
+  return authenticatedRequest<{ message: string; recurringExpense: RecurringExpense }>(
+    `/recurring/${id}/toggle`,
+    { method: "PATCH" },
+  );
+}
+
+export async function deleteRecurringExpense(id: string) {
+  return authenticatedRequest<{ message: string }>(`/recurring/${id}`, {
+    method: "DELETE",
+  });
+}
+
+// Export API
+
+export async function downloadCsv(type: "expenses" | "incomes", month?: string) {
+  const token = getStoredAuthToken();
+  if (!token) throw new Error("Please sign in to continue.");
+
+  const query = new URLSearchParams({ type });
+  if (month) query.set("month", month);
+
+  const response = await fetch(getApiUrl(`/export/csv?${query.toString()}`), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.message || "Export failed.");
+  }
+
+  const blob = await response.blob();
+  const url = window.URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${type}-${month || "all"}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.URL.revokeObjectURL(url);
 }
