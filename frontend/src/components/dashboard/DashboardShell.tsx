@@ -5,6 +5,10 @@ import { useRouter } from "next/navigation";
 import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from "react";
 
 import ThemeToggle from "@/components/shared/ThemeToggle";
+import PieChart from "@/components/charts/PieChart";
+import TrendChart from "@/components/charts/TrendChart";
+import IncomePanel from "@/components/dashboard/IncomePanel";
+import RecurringPanel from "@/components/dashboard/RecurringPanel";
 import {
   AUTH_USER_KEY,
   changeEmail as changeAuthEmail,
@@ -21,6 +25,7 @@ import {
   createExpense,
   deleteBudget,
   deleteExpense,
+  downloadCsv,
   fetchAdminOverview,
   fetchBudgets,
   fetchDashboardSummary,
@@ -36,10 +41,12 @@ import {
 
 const categories = ["Food", "Rent", "Shopping", "Travel", "Bills", "Health", "Entertainment", "Savings", "Other"];
 const paymentMethods = ["UPI", "Credit Card", "Debit Card", "Cash", "Net Banking"];
-type DashboardNavId = "dashboard" | "Budget" | "Report" | "Profile";
+type DashboardNavId = "dashboard" | "Budget" | "Report" | "Profile" | "Income" | "Recurring";
 
 const dashboardNavItems = [
   { id: "dashboard", label: "Dashboard" },
+  { id: "Income", label: "Income" },
+  { id: "Recurring", label: "Recurring" },
   { id: "Budget", label: "Budget" },
   { id: "Report", label: "Report" },
 ] as const;
@@ -125,99 +132,7 @@ function getDisplayNameFromEmail(email: string) {
     .join(" ");
 }
 
-function PieChart({ items }: { items: Array<{ name: string; amount: number }> }) {
-  const colors = ["#f4a17e", "#1e3a8a", "#10b981", "#ef4444", "#8b5cf6", "#f59e0b"];
-  const total = items.reduce((sum, item) => sum + item.amount, 0);
-  const segments = items.reduce<Array<{ name: string; percent: number; offset: number; color: string }>>(
-    (allSegments, item, index) => {
-      const usedOffset =
-        allSegments.length > 0
-          ? allSegments[allSegments.length - 1].offset + allSegments[allSegments.length - 1].percent
-          : 0;
-
-      allSegments.push({
-        name: item.name,
-        percent: (item.amount / total) * 100,
-        offset: usedOffset,
-        color: colors[index % colors.length],
-      });
-
-      return allSegments;
-    },
-    [],
-  );
-
-  if (!items.length || total === 0) {
-    return <div className="flex h-56 items-center justify-center text-sm text-[var(--auth-muted)]">No category data yet</div>;
-  }
-
-  return (
-    <div className="flex flex-col gap-5 lg:flex-row lg:items-center">
-      <svg viewBox="0 0 42 42" className="mx-auto h-56 w-56 -rotate-90">
-        {segments.map((segment) => (
-          <circle
-            key={segment.name}
-            cx="21"
-            cy="21"
-            r="15.915"
-            fill="transparent"
-            stroke={segment.color}
-            strokeWidth="7"
-            strokeDasharray={`${segment.percent} ${100 - segment.percent}`}
-            strokeDashoffset={-segment.offset}
-          />
-        ))}
-      </svg>
-      <div className="space-y-3">
-        {items.map((item, index) => (
-          <div key={item.name} className="flex items-center justify-between gap-6">
-            <div className="flex items-center gap-3">
-              <span className="h-3 w-3 rounded-full" style={{ backgroundColor: colors[index % colors.length] }} />
-              <span className="text-sm">{item.name}</span>
-            </div>
-            <span className="text-sm font-semibold">{formatCurrency(item.amount)}</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function TrendChart({ points }: { points: Array<{ date: string; amount: number }> }) {
-  if (!points.length) {
-    return <div className="flex h-56 items-center justify-center text-sm text-[var(--auth-muted)]">No trend data yet</div>;
-  }
-
-  const maxAmount = Math.max(...points.map((point) => point.amount), 1);
-  const path = points
-    .map((point, index) => {
-      const x = points.length === 1 ? 20 : 20 + (index / (points.length - 1)) * 300;
-      const y = 180 - (point.amount / maxAmount) * 140;
-      return `${index === 0 ? "M" : "L"} ${x} ${y}`;
-    })
-    .join(" ");
-
-  return (
-    <svg viewBox="0 0 340 200" className="h-56 w-full">
-      {[40, 80, 120, 160].map((y) => (
-        <line key={y} x1="20" y1={y} x2="320" y2={y} stroke="var(--auth-border)" strokeWidth="1" />
-      ))}
-      <path d={path} fill="none" stroke="var(--auth-accent)" strokeWidth="4" strokeLinecap="round" />
-      {points.map((point, index) => {
-        const x = points.length === 1 ? 20 : 20 + (index / (points.length - 1)) * 300;
-        const y = 180 - (point.amount / maxAmount) * 140;
-        return (
-          <g key={`${point.date}-${index}`}>
-            <circle cx={x} cy={y} r="4.5" fill="var(--auth-accent)" />
-            <text x={x} y="194" textAnchor="middle" fontSize="10" fill="var(--auth-muted)">
-              {new Date(point.date).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}
-            </text>
-          </g>
-        );
-      })}
-    </svg>
-  );
-}
+// PieChart and TrendChart are now imported from @/components/charts/
 
 function shiftMonth(monthValue: string, delta: number) {
   const [year, month] = monthValue.split("-").map(Number);
@@ -386,6 +301,10 @@ function SidebarIcon({ id, active }: { id: string; active: boolean }) {
       return <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" aria-hidden="true"><path d="M4 8.5h16M7 5.5h10M7 11.5v6M12 11.5v6M17 11.5v6" stroke={stroke} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
     case "Report":
       return <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" aria-hidden="true"><path d="M6 19.5h12M8 16.5v-5M12 16.5V8M16 16.5v-8" stroke={stroke} strokeWidth="1.8" strokeLinecap="round" /></svg>;
+    case "Income":
+      return <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" aria-hidden="true"><path d="M12 2v20M22 12H2" stroke={stroke} strokeWidth="1.8" strokeLinecap="round" /><path d="M17 7l-5 5-5-5M17 17l-5-5-5 5" stroke={stroke} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+    case "Recurring":
+      return <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h12" stroke={stroke} strokeWidth="1.8" strokeLinecap="round" /><circle cx="20" cy="18" r="2" fill={stroke} /></svg>;
     case "Profile":
       return <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" aria-hidden="true"><path d="M12 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM5 19.5a7 7 0 0 1 14 0" stroke={stroke} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
     default:
@@ -919,6 +838,8 @@ export default function DashboardShell() {
   const adminReportRows = adminReports;
   const adminUsersById = new Map((adminOverview?.userSpending || []).map((entry) => [entry.userId, entry]));
   const isDashboardView = activeNavItem === "dashboard";
+  const isIncomeView = activeNavItem === "Income";
+  const isRecurringView = activeNavItem === "Recurring";
   const isBudgetView = activeNavItem === "Budget";
   const isReportView = activeNavItem === "Report";
   const isProfileView = activeNavItem === "Profile";
@@ -1147,12 +1068,10 @@ export default function DashboardShell() {
 
                   <article className="flex min-h-[200px] flex-col self-end justify-between rounded-[24px] border border-[var(--auth-border)] bg-[color:color-mix(in_srgb,var(--auth-card)_94%,transparent)] px-5 py-4 text-left shadow-[0_18px_38px_rgba(15,23,42,0.07)] transition duration-200 hover:-translate-y-1 hover:border-[color:color-mix(in_srgb,var(--auth-accent)_44%,var(--auth-border))] hover:bg-[color:color-mix(in_srgb,var(--auth-surface-strong)_94%,var(--auth-card))] hover:shadow-[0_24px_42px_rgba(15,23,42,0.12)]">
                     <div>
-                      <p className="text-sm font-medium text-[var(--auth-muted)]">Top payment methods</p>
-                      <h2 className="mt-2 text-[1.5rem] font-bold leading-tight text-[var(--auth-ink)]">
-                        {summary?.topPaymentMethods.length ? summary.topPaymentMethods.map((item) => item.name).join(", ") : "No data"}
-                      </h2>
+                      <p className="text-sm font-medium text-[var(--auth-muted)]">Income</p>
+                      <h2 className="mt-2 text-[1.5rem] font-bold leading-tight text-emerald-600">{formatCurrency(summary?.totalIncome || 0)}</h2>
                     </div>
-                    <p className="mt-3 text-sm text-[var(--auth-muted)]">Top 3 methods this month</p>
+                    <p className="mt-3 text-sm text-[var(--auth-muted)]">Savings rate: {summary?.savingsRate ?? 0}%</p>
                   </article>
 
                   <div className="flex flex-col items-end self-end">
@@ -1413,6 +1332,14 @@ export default function DashboardShell() {
           </section>
           ) : null}
 
+          {!isAdminUser && isIncomeView ? (
+            <IncomePanel selectedMonth={selectedMonth} onIncomeChange={refreshDashboard} />
+          ) : null}
+
+          {!isAdminUser && isRecurringView ? (
+            <RecurringPanel />
+          ) : null}
+
           {!isAdminUser && isBudgetView ? (
           <section className="grid gap-6 xl:grid-cols-[0.9fr_1.1fr]">
             <article className="rounded-[28px] bg-transparent p-6">
@@ -1451,6 +1378,15 @@ export default function DashboardShell() {
                 <div>
                   <h2 className="text-xl font-semibold">Monthly report</h2>
                   <p className="mt-1 text-sm text-[var(--auth-muted)]">Select the month and year to get the report.</p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => downloadCsv("expenses", selectedMonth).catch(() => {})}
+                    className="inline-flex items-center gap-2 rounded-full border border-[var(--auth-border)] bg-[var(--auth-surface)] px-4 py-3 text-sm font-semibold text-[var(--auth-ink)] transition hover:bg-[var(--auth-surface-strong)]"
+                  >
+                    Export CSV
+                  </button>
                 </div>
                 <div className="flex flex-col gap-3 md:flex-row md:items-center">
                   <select

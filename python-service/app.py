@@ -1,8 +1,21 @@
 from flask import Flask, jsonify, request
 import os
 import pandas as pd
+from functools import wraps
 
 app = Flask(__name__)
+
+API_KEY = os.environ.get("API_KEY", "")
+
+def require_api_key(f):
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        if API_KEY:
+            auth_header = request.headers.get("Authorization", "")
+            if not auth_header.startswith("Bearer ") or auth_header[len("Bearer "):] != API_KEY:
+                return jsonify({"message": "Unauthorized"}), 401
+        return f(*args, **kwargs)
+    return decorated
 
 
 def _normalize_expenses(expenses):
@@ -113,6 +126,7 @@ def build_suggestions(expenses):
 
 
 @app.post("/suggestions")
+@require_api_key
 def suggestions():
     payload = request.get_json(silent=True) or {}
     expenses = payload.get("expenses", [])

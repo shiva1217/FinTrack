@@ -1,6 +1,7 @@
 import {
   listBudgets as listBudgetRecords,
   listExpenses as listExpenseRecords,
+  listUsers,
 } from "../data/dataAccess.js";
 import { getSmartSuggestions } from "../services/insightService.js";
 import {
@@ -9,8 +10,8 @@ import {
   generateMonthlyReport,
   getRecentMonthlyReports,
 } from "../services/reportingService.js";
-import { listUsers } from "../data/dataAccess.js";
 import { getMonthKey, getMonthRange, normalizeMonth } from "../utils/formatters.js";
+import { Income } from "../models/Income.js";
 
 function getTopEntries(entries, limit) {
   return [...entries.entries()]
@@ -37,12 +38,16 @@ export async function getDashboardSummary(request, response) {
   const month = normalizeMonth(request.query.month) || getMonthKey();
   const { start, end } = getMonthRange(month);
 
-  const [expenses, budgets] = await Promise.all([
+  const [expenses, budgets, incomes] = await Promise.all([
     listExpenseRecords({ userId, date: { $gte: start, $lt: end } }),
     listBudgetRecords({ userId, month }),
+    Income.find({ userId, date: { $gte: start, $lt: end } }),
   ]);
 
   const totalSpent = expenses.reduce((sum, expense) => sum + expense.amount, 0);
+  const totalIncome = incomes.reduce((sum, income) => sum + income.amount, 0);
+  const savingsRate = totalIncome > 0 ? ((totalIncome - totalSpent) / totalIncome) * 100 : 0;
+
   const categoryTotals = new Map();
   const paymentMethodTotals = new Map();
 
@@ -98,6 +103,8 @@ export async function getDashboardSummary(request, response) {
   return response.json({
     currentMonth: month,
     totalSpent,
+    totalIncome,
+    savingsRate: Number(savingsRate.toFixed(2)),
     topCategory,
     topPaymentMethods,
     categoryBreakdown,

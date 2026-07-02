@@ -176,9 +176,9 @@ export default function AuthScreen({ mode }: AuthScreenProps) {
                 <span className="font-semibold text-[var(--auth-ink)] underline">Privacy Policy</span>
               </p>
             ) : (
-              <p className="text-sm text-[var(--auth-muted)] transition hover:text-[var(--auth-ink)]">
-                Having trouble signing in?
-              </p>
+              <Link href="/forgot-password" className="block text-sm text-[var(--auth-muted)] transition hover:text-[var(--auth-ink)]">
+                Forgot password?
+              </Link>
             )}
 
             <button type="submit" className="auth-primary-button" disabled={isSubmitting}>
